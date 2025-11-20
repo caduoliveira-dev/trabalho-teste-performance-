@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PokemonRepository } from './Pokemon.repository';
 import { Pokemon } from './Pokemon.entity';
+import { cacheService } from '../../config/cache';
 
 export class PokemonController {
   /**
@@ -52,6 +53,8 @@ export class PokemonController {
     const createdPokemon = await new PokemonRepository().insert(pokemon);
 
     if (createdPokemon) {
+      // Limpar cache ao criar novo pokémon
+      await cacheService.clear();
       res.status(201).json({ data: pokemon });
     } else {
       res.status(500).json({ data: 'Erro ao criar Pokémon.' });
@@ -110,6 +113,18 @@ export class PokemonController {
     const limit = parseInt(req.query.limit as string) || 20;
     const skip = (page - 1) * limit;
 
+    // Chave única para cache baseada nos parâmetros
+    const cacheKey = `pokemon:list:page:${page}:limit:${limit}`;
+
+    // Tentar buscar do cache primeiro
+    const cachedData = await cacheService.get(cacheKey);
+    if (cachedData) {
+      // Cache hit! 🚀
+      res.setHeader('X-Cache', 'HIT');
+      return res.status(200).send({ data: cachedData });
+    }
+
+    // Cache miss - buscar do banco
     const [items, total] = await new PokemonRepository().findAndCount({
       skip,
       take: limit
@@ -123,6 +138,12 @@ export class PokemonController {
       totalPages: Math.ceil(total / limit)
     };
 
+    // Salvar no cache por 5 minutos com jitter (evita thundering herd)
+    // Jitter: varia entre 270-330s para evitar expiração simultânea
+    const ttl = 300 + Math.floor(Math.random() * 60 - 30);
+    await cacheService.set(cacheKey, pokemons, ttl);
+
+    res.setHeader('X-Cache', 'MISS');
     return res.status(200).send({ data: pokemons });
   }
 
@@ -220,6 +241,8 @@ export class PokemonController {
    */
   async delete(req: Request, res: Response) {
     await new PokemonRepository().clear();
+    // Limpar cache ao deletar pokémons
+    await cacheService.clear();
     return res.status(200).send({ data: 'Pokemons excluídos com sucesso!' });
   }
 }

@@ -6,6 +6,7 @@ services:
     ports:
       - '4444:4444'
     volumes:
+      - ./nginx-main.conf:/etc/nginx/nginx.conf:ro
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - node-api-connect
@@ -33,11 +34,15 @@ services:
       SERVER_PORT: 4444
       DB_DATABASE: node_api
       DB_CONNECTION_STRING: mysql://nodeapi_root:j5m966qp7jiypfda@node-api-mysql:3306/node_api
+      REDIS_HOST: redis-cache
+      REDIS_PORT: 6379
     networks:
       - node-api-connect
     depends_on:
       node-api-mysql:
         condition: service_healthy
+      redis-cache:
+        condition: service_started
     restart: on-failure
 
   # Instância 2 da API
@@ -55,11 +60,15 @@ services:
       SERVER_PORT: 4444
       DB_DATABASE: node_api
       DB_CONNECTION_STRING: mysql://nodeapi_root:j5m966qp7jiypfda@node-api-mysql:3306/node_api
+      REDIS_HOST: redis-cache
+      REDIS_PORT: 6379
     networks:
       - node-api-connect
     depends_on:
       node-api-mysql:
         condition: service_healthy
+      redis-cache:
+        condition: service_started
     restart: on-failure
 
   # Instância 3 da API
@@ -77,11 +86,15 @@ services:
       SERVER_PORT: 4444
       DB_DATABASE: node_api
       DB_CONNECTION_STRING: mysql://nodeapi_root:j5m966qp7jiypfda@node-api-mysql:3306/node_api
+      REDIS_HOST: redis-cache
+      REDIS_PORT: 6379
     networks:
       - node-api-connect
     depends_on:
       node-api-mysql:
         condition: service_healthy
+      redis-cache:
+        condition: service_started
     restart: on-failure
 
   # MySQL Database
@@ -118,6 +131,22 @@ services:
       start_period: 30s
     logging:
       driver: none
+
+  # Redis Cache
+  redis-cache:
+    container_name: redis-cache
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    networks:
+      - node-api-connect
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
 
 networks:
   node-api-connect:
