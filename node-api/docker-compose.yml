@@ -1,6 +1,23 @@
 services:
-  node-api:
-    container_name: node-api
+  # Load Balancer - Nginx
+  nginx-lb:
+    container_name: nginx-lb
+    image: nginx:alpine
+    ports:
+      - '4444:4444'
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - node-api-connect
+    depends_on:
+      - node-api-1
+      - node-api-2
+      - node-api-3
+    restart: unless-stopped
+
+  # Instância 1 da API
+  node-api-1:
+    container_name: node-api-1
     image: node-api:dev
     build:
       context: .
@@ -8,8 +25,8 @@ services:
     volumes:
       - .:/app
       - /app/node_modules
-    ports:
-      - 4444:4444
+    expose:
+      - '4444'
     command: npm run start:dev
     environment:
       NODE_ENV: development
@@ -23,16 +40,62 @@ services:
         condition: service_healthy
     restart: on-failure
 
+  # Instância 2 da API
+  node-api-2:
+    container_name: node-api-2
+    image: node-api:dev
+    volumes:
+      - .:/app
+      - /app/node_modules
+    expose:
+      - '4444'
+    command: npm run start:dev
+    environment:
+      NODE_ENV: development
+      SERVER_PORT: 4444
+      DB_DATABASE: node_api
+      DB_CONNECTION_STRING: mysql://nodeapi_root:j5m966qp7jiypfda@node-api-mysql:3306/node_api
+    networks:
+      - node-api-connect
+    depends_on:
+      node-api-mysql:
+        condition: service_healthy
+    restart: on-failure
+
+  # Instância 3 da API
+  node-api-3:
+    container_name: node-api-3
+    image: node-api:dev
+    volumes:
+      - .:/app
+      - /app/node_modules
+    expose:
+      - '4444'
+    command: npm run start:dev
+    environment:
+      NODE_ENV: development
+      SERVER_PORT: 4444
+      DB_DATABASE: node_api
+      DB_CONNECTION_STRING: mysql://nodeapi_root:j5m966qp7jiypfda@node-api-mysql:3306/node_api
+    networks:
+      - node-api-connect
+    depends_on:
+      node-api-mysql:
+        condition: service_healthy
+    restart: on-failure
+
+  # MySQL Database
   node-api-mysql:
     container_name: node-api-mysql
     image: mysql
+    command: --max-connections=200
     environment:
       MYSQL_USER: nodeapi_root
       MYSQL_PASSWORD: j5m966qp7jiypfda
       MYSQL_ROOT_PASSWORD: m45ug42qkr5pdzbb
       MYSQL_DATABASE: node_api
     ports:
-      - 3308:3306
+      - '3308:3306'
     volumes:
       - ~/docker/volumes/NodeApi_MySQL:/var/lib/mysql
     networks:

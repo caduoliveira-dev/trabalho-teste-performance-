@@ -9,7 +9,7 @@ export const MysqlDataSource = new DataSource({
   logging: false,
   synchronize: true,
   extra: {
-    connectionLimit: 100,
+    connectionLimit: 30, // 30 por instância x 3 = 90 total (abaixo do limite do MySQL)
     waitForConnections: true,
     queueLimit: 0
   }
